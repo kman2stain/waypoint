@@ -99,3 +99,16 @@ describe('backup validation', () => {
     if (r.ok) expect(r.backup.data.decisions).toEqual([]);
   });
 });
+
+describe('project status and worded results', () => {
+  it('accepts the new optional fields and rejects an unknown status', async () => {
+    await ensureSeeded();
+    const b = JSON.parse(JSON.stringify(await createBackup('test')));
+    const at = b.exportedAt;
+    b.data.projects = [{ id: 'p1', name: 'Bot', archived: false, status: 'live', summary: 'Does the typing', createdAt: at, updatedAt: at }];
+    b.data.wins = [{ id: 'w1', title: 'Bot', beforeText: '40 min', afterText: '13 s', createdAt: at, updatedAt: at }];
+    expect(validateBackup(b).ok).toBe(true);
+    b.data.projects[0].status = 'finished';
+    expect(validateBackup(b).ok).toBe(false);
+  });
+});

@@ -1,4 +1,7 @@
+import { Link } from '../components/Link';
+import { Chevron } from '../components/StatusIcon';
 import { isStandalone } from '../lib/device';
+import { href } from '../router';
 import { getConfig } from '../sync/sync';
 import { BackupCard } from './BackupCard';
 import { SyncCard, useSyncStatus } from './SyncCard';
@@ -11,10 +14,20 @@ export function More(props: { storage: string }) {
 
   return (
     <div>
-      <h2 class="section-title" style={{ marginTop: 0 }}>
-        Backup
-      </h2>
-      <BackupCard />
+      <ul class="list">
+        <li>
+          <Link class="row" href={href('reminders')}>
+            <span class="row-main">
+              <strong>Reminders</strong>
+              <span class="row-sub">Weekly review, study time and backups in your Calendar</span>
+            </span>
+            <Chevron />
+          </Link>
+        </li>
+      </ul>
+
+      <h2 class="section-title">Backup</h2>
+      <BackupCard syncing={syncing} />
 
       <h2 class="section-title">Cloud sync</h2>
       <SyncCard />

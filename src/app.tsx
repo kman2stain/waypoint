@@ -1,18 +1,23 @@
 import type { FunctionComponent } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { MoreIcon, NotesIcon, ProjectsIcon, RemindersIcon, RoadmapIcon, WinsIcon } from './components/Icons';
+import { HomeIcon, MoreIcon, NotesIcon, ProjectsIcon, WinsIcon } from './components/Icons';
+import { Link } from './components/Link';
 import { UpdateToast } from './components/UpdateToast';
 import { ensureSeeded } from './db/seed';
 import { requestPersistentStorage } from './lib/device';
-import { href, navigate, originProject, type Route, type Tab, useRoute } from './router';
+import { editField, fromHome, href, navigate, originProject, type Route, type Tab, useRoute } from './router';
+import { Home } from './screens/Home';
 import { MilestoneDetail } from './screens/MilestoneDetail';
 import { REMINDER_KINDS, type Reminder } from './db/schema';
 import { More } from './screens/More';
 import { ReminderDetail } from './screens/ReminderDetail';
 import { Reminders } from './screens/Reminders';
-import { NoteDetail, noteBackHref } from './screens/NoteDetail';
+import { MilestoneForm } from './screens/MilestoneForm';
+import { NoteDetail } from './screens/NoteDetail';
+import { NoteForm, noteBackHref } from './screens/NoteForm';
 import { Notes } from './screens/Notes';
 import { WinDetail } from './screens/WinDetail';
+import { WinForm } from './screens/WinForm';
 import { Wins } from './screens/Wins';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { Projects } from './screens/Projects';
@@ -20,53 +25,77 @@ import { Roadmap } from './screens/Roadmap';
 import { startAutoSync } from './sync/sync';
 
 const NAV: { tab: Tab; label: string; Icon: FunctionComponent }[] = [
-  { tab: 'roadmap', label: 'Roadmap', Icon: RoadmapIcon },
+  { tab: 'home', label: 'Home', Icon: HomeIcon },
   { tab: 'projects', label: 'Projects', Icon: ProjectsIcon },
-  { tab: 'notes', label: 'Notes', Icon: NotesIcon },
-  { tab: 'reminders', label: 'Reminders', Icon: RemindersIcon },
   { tab: 'wins', label: 'Wins', Icon: WinsIcon },
+  { tab: 'notes', label: 'Notes', Icon: NotesIcon },
   { tab: 'more', label: 'More', Icon: MoreIcon },
 ];
 
+/** Screens reached from another tab keep that tab highlighted. */
+const NAV_PARENT: Partial<Record<Tab, Tab>> = { roadmap: 'home', reminders: 'more' };
+
 const STORAGE_LABELS = { persistent: 'Persistent', 'best-effort': 'Best effort', unknown: 'Unknown' } as const;
 
+interface Sub {
+  title: string;
+  back: string;
+  backLabel: string;
+  /** Show the title in the bar. Item pages show their own heading instead. */
+  heading?: boolean;
+}
+
 /** Sub-screen title + back target, or null for a tab's root screen. */
-function subScreen(route: Route): { title: string; back: string; backLabel?: string } | null {
+function subScreen(route: Route): Sub | null {
   const [kind, id] = route.params;
   const from = originProject(route);
-  if (from) {
-    const title = route.tab === 'roadmap' ? 'Milestone' : route.tab === 'notes' ? 'Note' : 'Win';
-    return { title, back: href('projects', 'p', from), backLabel: 'Project' };
+  const item = { roadmap: 'Milestone', notes: 'Note', wins: 'Win' }[route.tab as string] ?? '';
+  if (from) return { title: item, back: href('projects', 'p', from), backLabel: 'Project' };
+  if (fromHome(route)) return { title: item, back: href('home'), backLabel: 'Home' };
+  if (route.tab === 'projects' && kind === 'p') return { title: 'Project', back: href('projects'), backLabel: 'Projects' };
+  if (route.tab === 'roadmap') {
+    if (kind === 'm' || kind === 'new') return { title: item, back: href('roadmap'), backLabel: 'Roadmap' };
+    return { title: 'Roadmap', back: href('home'), backLabel: 'Home', heading: true };
   }
-  if (route.tab === 'projects' && kind === 'p') return { title: 'Project', back: href('projects') };
-  if (route.tab === 'roadmap' && kind === 'm') return { title: 'Milestone', back: href('roadmap') };
-  if (route.tab === 'roadmap' && kind === 'new') return { title: 'New milestone', back: href('roadmap') };
-  if (route.tab === 'reminders' && kind === 'r') return { title: 'Reminder', back: href('reminders') };
-  if (route.tab === 'reminders' && kind === 'new') return { title: 'New reminder', back: href('reminders') };
-  if (route.tab === 'wins' && kind === 'w') return { title: 'Win', back: href('wins') };
-  if (route.tab === 'wins' && kind === 'new') return { title: 'New win', back: href('wins') };
-  if (route.tab === 'notes' && kind === 'n') return { title: 'Note', back: href('notes') };
-  if (route.tab === 'notes' && kind === 'new') {
-    return { title: 'New note', back: noteBackHref(id), backLabel: id ? 'Milestone' : undefined };
+  if (route.tab === 'reminders') {
+    if (kind === 'r') return { title: 'Reminder', back: href('reminders'), backLabel: 'Reminders', heading: true };
+    if (kind === 'new') return { title: 'New reminder', back: href('reminders'), backLabel: 'Reminders', heading: true };
+    return { title: 'Reminders', back: href('more'), backLabel: 'More', heading: true };
   }
+  if (route.tab === 'wins' && (kind === 'w' || kind === 'new')) return { title: item, back: href('wins'), backLabel: 'Wins' };
+  if (route.tab === 'notes' && kind === 'n') return { title: item, back: href('notes'), backLabel: 'Notes' };
+  if (route.tab === 'notes' && kind === 'new') return { title: item, back: noteBackHref(id), backLabel: id ? 'Milestone' : 'Notes' };
   return null;
 }
 
 function Screen(props: { route: Route; storage: string }) {
   const { tab, params } = props.route;
   const from = originProject(props.route);
-  const back = from ? href('projects', 'p', from) : undefined;
+  const back = from ? href('projects', 'p', from) : fromHome(props.route) ? href('home') : undefined;
   switch (tab) {
+    case 'home':
+      return <Home />;
     case 'roadmap':
       if (params[0] === 'm' && params[1]) return <MilestoneDetail key={params[1]} id={params[1]} back={back} />;
-      if (params[0] === 'new' && params[1]) return <MilestoneDetail key={`new-${params[1]}`} newInPhase={params[1]} />;
+      if (params[0] === 'new' && params[1]) {
+        return <MilestoneForm key={`new-${params[1]}`} newInPhase={params[1]} onDone={() => navigate(href('roadmap'))} />;
+      }
       return <Roadmap />;
     case 'projects':
       if (params[0] === 'p' && params[1]) return <ProjectDetail key={params[1]} id={params[1]} />;
-      return <Projects />;
+      return <Projects adding={params[0] === 'new'} />;
     case 'notes':
       if (params[0] === 'n' && params[1]) return <NoteDetail key={params[1]} id={params[1]} back={back} />;
-      if (params[0] === 'new') return <NoteDetail key={`new-${params[1] ?? ''}`} isNew forMilestone={params[1]} />;
+      if (params[0] === 'new') {
+        return (
+          <NoteForm
+            key={`new-${params[1] ?? ''}`}
+            isNew
+            forMilestone={params[1]}
+            onDone={() => navigate(noteBackHref(params[1]))}
+          />
+        );
+      }
       return <Notes />;
     case 'reminders':
       if (params[0] === 'r' && params[1]) return <ReminderDetail key={params[1]} id={params[1]} />;
@@ -75,8 +104,11 @@ function Screen(props: { route: Route; storage: string }) {
       }
       return <Reminders />;
     case 'wins':
-      if (params[0] === 'w' && params[1]) return <WinDetail key={params[1]} id={params[1]} back={back} />;
-      if (params[0] === 'new') return <WinDetail key="new" isNew />;
+      if (params[0] === 'w' && params[1]) {
+        const field = editField(props.route);
+        return <WinDetail key={`${params[1]}-${field ?? 'view'}`} id={params[1]} back={back} editField={field} />;
+      }
+      if (params[0] === 'new') return <WinForm key="new" isNew onDone={() => navigate(href('wins'))} />;
       return <Wins />;
     case 'more':
       return <More storage={props.storage} />;
@@ -88,7 +120,8 @@ const scrollPositions = new Map<string, number>();
 
 export function App() {
   const route = useRoute();
-  const current = NAV.find((n) => n.tab === route.tab)!;
+  const activeTab = NAV_PARENT[route.tab] ?? route.tab;
+  const current = NAV.find((n) => n.tab === activeTab)!;
   const sub = subScreen(route);
   const [storage, setStorage] = useState('Checking…');
   const [ready, setReady] = useState(false);
@@ -112,7 +145,7 @@ export function App() {
     document.title = `${title} · Waypoint`;
   }, [title]);
 
-  const key = location.hash || '#/roadmap';
+  const key = location.hash || '#/home';
   const keyRef = useRef(key);
   useLayoutEffect(() => {
     keyRef.current = key;
@@ -135,19 +168,30 @@ export function App() {
 
   return (
     <div class="app">
-      <header class="topbar">
+      {route.tab !== 'home' && <header class="topbar">
         {sub && (
           <a class="back" href={sub.back} onClick={(e) => go(e, sub.back)}>
             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            {sub.backLabel ?? current.label}
+            {sub.backLabel}
           </a>
         )}
-        <h1>{title}</h1>
-      </header>
+        {(!sub || sub.heading) && (
+          <div class="topbar-row">
+            <h1>{title}</h1>
+            {!sub && (route.tab === 'wins' || route.tab === 'projects') && (
+              <Link class="btn btn-primary btn-icon" href={href(route.tab, 'new')} label={route.tab === 'wins' ? 'Add win' : 'Add project'}>
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+              </Link>
+            )}
+          </div>
+        )}
+      </header>}
 
-      <main class="content" id="main">
+      <main class={route.tab === 'home' ? 'content content-home' : 'content'} id="main">
         {dbError ? (
           <div class="card" role="alert">
             <h2 style={{ fontSize: '1.1rem' }}>Storage isn't available</h2>
@@ -169,7 +213,7 @@ export function App() {
             key={tab}
             class="tab"
             href={href(tab)}
-            aria-current={tab === route.tab ? 'page' : undefined}
+            aria-current={tab === activeTab ? 'page' : undefined}
             onClick={(e) => go(e, href(tab))}
           >
             <Icon />

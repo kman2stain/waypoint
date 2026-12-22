@@ -1,82 +1,76 @@
-import { useState } from 'preact/hooks';
 import { EmptyState } from '../components/EmptyState';
 import { Link } from '../components/Link';
-import { ProjectNameModal } from '../components/ProjectNameModal';
-import { Chevron } from '../components/StatusIcon';
+import { applyProjectFields, ProjectModal, type ProjectFields } from '../components/ProjectModal';
+import { Chevron, ProjectStatusIcon } from '../components/StatusIcon';
 import { put } from '../db/db';
 import { useAll } from '../db/hooks';
-import type { Milestone, Note, Project, Win } from '../db/schema';
+import { PROJECT_STATUS_LABELS, type Milestone, type Note, type Project, type ProjectStatus, type Win } from '../db/schema';
 import { plural } from '../lib/format';
 import { newId } from '../lib/ids';
-import { projectItems, type ProjectItems } from '../lib/projects';
+import { groupProjects, projectItems, type ProjectItems } from '../lib/projects';
+import { rankWins, winResult } from '../lib/wins';
 import { href, navigate } from '../router';
 
-function summary(items: ProjectItems): string {
-  const { milestones, notes, wins } = items;
+/** Its best number if there is one, else the user's own summary, else what's linked. */
+function subline(p: Project, items: ProjectItems): string {
+  if (p.summary) return p.summary;
+  const best = rankWins(items.wins)[0];
+  const result = best && winResult(best);
+  if (result) return [result, best.unit].filter(Boolean).join(' ');
   const parts: string[] = [];
-  if (milestones.length) {
-    const done = milestones.filter((m) => m.status === 'done').length;
-    parts.push(`${done} of ${plural(milestones.length, 'milestone')} done`);
-  }
-  if (notes.length) parts.push(plural(notes.length, 'note'));
-  if (wins.length) parts.push(plural(wins.length, 'win'));
-  return parts.join(' · ') || 'Nothing linked yet';
+  if (items.notes.length) parts.push(plural(items.notes.length, 'note'));
+  if (items.wins.length) parts.push(plural(items.wins.length, 'win'));
+  return parts.join(', ') || 'Nothing linked yet';
 }
 
-export function Projects() {
+const groupLabel = (s: ProjectStatus | undefined) => (s ? PROJECT_STATUS_LABELS[s] : 'Set a status');
+
+export function Projects(props: { adding?: boolean }) {
   const projects = useAll<Project>('projects');
   const milestones = useAll<Milestone>('milestones');
   const notes = useAll<Note>('notes');
   const wins = useAll<Win>('wins');
-  const [adding, setAdding] = useState(false);
 
   if (!projects || !milestones || !notes || !wins) return <p class="muted">Loading…</p>;
 
-  const sorted = [...projects].sort((a, b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name));
-
-  const add = async (name: string) => {
+  const add = async (fields: ProjectFields) => {
     const now = new Date().toISOString();
-    const project: Project = { id: newId(), name, archived: false, createdAt: now, updatedAt: now };
+    const project = applyProjectFields({ id: newId(), name: fields.name, archived: false, createdAt: now, updatedAt: now }, fields);
     await put('projects', project);
-    setAdding(false);
     await navigate(href('projects', 'p', project.id));
   };
 
   return (
     <div>
-      <p class="muted" style={{ marginTop: 0 }}>
-        See the milestones, notes and wins for each piece of work in one place.
-      </p>
-      <button type="button" class="btn btn-primary" onClick={() => setAdding(true)}>
-        + Add project
-      </button>
-
-      <div style={{ marginTop: '1rem' }}>
-        {sorted.length === 0 ? (
-          <EmptyState title="No projects yet">
-            Add one here, or choose "+ New project…" while editing a milestone, note or win.
-          </EmptyState>
-        ) : (
-          <ul class="list">
-            {sorted.map((p) => (
-              <li key={p.id}>
-                <Link class="row" href={href('projects', 'p', p.id)}>
-                  <span class="row-main">
-                    <span class="row-title">
-                      <strong>{p.name}</strong>
-                      {p.archived && <span class="badge badge-muted">Archived</span>}
+      {projects.length === 0 ? (
+        <EmptyState title="No projects yet">
+          Tap + to add one, or choose "+ New project…" while editing a milestone, note or win.
+        </EmptyState>
+      ) : (
+        groupProjects(projects).map((g) => (
+          <section class="group" key={g.status ?? 'none'}>
+            <h2 class="group-title">
+              <ProjectStatusIcon status={g.status} />
+              {groupLabel(g.status)} <span class="muted">{g.projects.length}</span>
+            </h2>
+            <ul class="list">
+              {g.projects.map((p) => (
+                <li key={p.id}>
+                  <Link class="row" href={href('projects', 'p', p.id)}>
+                    <span class="row-main">
+                      <strong class="row-title">{p.name}</strong>
+                      <span class="row-sub clamp-2">{subline(p, projectItems(p.id, { milestones, notes, wins }))}</span>
                     </span>
-                    <span class="row-sub">{summary(projectItems(p.id, { milestones, notes, wins }))}</span>
-                  </span>
-                  <Chevron />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+                    <Chevron />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
 
-      <ProjectNameModal open={adding} projects={projects} onClose={() => setAdding(false)} onSave={add} />
+      <ProjectModal open={!!props.adding} projects={projects} onClose={() => navigate(href('projects'))} onSave={add} />
     </div>
   );
 }

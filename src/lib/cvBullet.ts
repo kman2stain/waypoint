@@ -2,10 +2,11 @@
 // It never calculates (no percentages, no differences), never rounds, never picks
 // a direction word like "reduced" or "increased", and never estimates. With no
 // numbers it is a plain line; with only one of before/after, the other is left as
-// a clearly marked placeholder to fill in by hand.
+// a clearly marked placeholder to fill in by hand. The source is never included:
+// it is private proof, and often names people.
 import type { Win } from '../db/schema';
 import { formatMonth, isISODate, parseISODate } from './dates';
-import { formatNumber } from './numbers';
+import { afterValue, beforeValue } from './wins';
 
 export const PLACEHOLDER_BEFORE = '[BEFORE: add number]';
 export const PLACEHOLDER_AFTER = '[AFTER: add number]';
@@ -16,27 +17,30 @@ export interface CvBullet {
   missing: ('before' | 'after')[];
 }
 
-type WinFields = Pick<Win, 'title' | 'before' | 'after' | 'unit' | 'date' | 'source'>;
+type WinFields = Pick<Win, 'title' | 'before' | 'after' | 'beforeText' | 'afterText' | 'unit' | 'date'>;
 
 export function buildCvBullet(w: WinFields, locale = 'en-GB'): CvBullet {
   const title = w.title.trim().replace(/[\s.;:,]+$/, '');
   const unit = w.unit?.trim();
   const missing: CvBullet['missing'] = [];
 
+  const from = beforeValue(w);
+  const to = afterValue(w);
+  const tail = unit ? ` ${unit}` : '';
   let text: string;
-  if (w.before === undefined && w.after === undefined) {
+  if (from === undefined && to === undefined) {
     // No numbers at all: a plain line, nothing to fill in (not every win has a before/after).
     text = title;
+  } else if (from === undefined && w.afterText?.trim()) {
+    // A single worded result, e.g. "100 POs in 30 min": complete without a "before".
+    text = `${title}: ${to}${tail}`;
   } else {
-    const before = w.before !== undefined ? formatNumber(w.before) : (missing.push('before'), PLACEHOLDER_BEFORE);
-    const after = w.after !== undefined ? formatNumber(w.after) : (missing.push('after'), PLACEHOLDER_AFTER);
-    text = `${title}: from ${before} to ${after}${unit ? ` ${unit}` : ''}`;
+    const before = from ?? (missing.push('before'), PLACEHOLDER_BEFORE);
+    const after = to ?? (missing.push('after'), PLACEHOLDER_AFTER);
+    text = `${title}: from ${before} to ${after}${tail}`;
   }
 
-  const extras: string[] = [];
-  if (w.date && isISODate(w.date)) extras.push(formatMonth(parseISODate(w.date), locale));
-  if (w.source?.trim()) extras.push(`confirmed by ${w.source.trim()}`);
-  if (extras.length) text += ` (${extras.join('; ')})`;
+  if (w.date && isISODate(w.date)) text += ` (${formatMonth(parseISODate(w.date), locale)})`;
 
   return { text: text + '.', missing };
 }

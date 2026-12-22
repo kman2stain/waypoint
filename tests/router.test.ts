@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { href, hrefFromProject, originProject, parseHash } from '../src/router';
+import { editField, fromHome, href, hrefFromHome, hrefFromProject, originProject, parseHash } from '../src/router';
 
 describe('parseHash', () => {
-  it('defaults to roadmap', () => {
-    expect(parseHash('')).toEqual({ tab: 'roadmap', params: [] });
-    expect(parseHash('#/')).toEqual({ tab: 'roadmap', params: [] });
+  it('defaults to home', () => {
+    expect(parseHash('')).toEqual({ tab: 'home', params: [] });
+    expect(parseHash('#/')).toEqual({ tab: 'home', params: [] });
   });
 
   it('reads tab and params', () => {
@@ -13,7 +13,7 @@ describe('parseHash', () => {
   });
 
   it('falls back on unknown tabs and bad encoding', () => {
-    expect(parseHash('#/nope')).toEqual({ tab: 'roadmap', params: [] });
+    expect(parseHash('#/nope')).toEqual({ tab: 'home', params: [] });
     expect(parseHash('#/notes/%E0%A4%A')).toEqual({ tab: 'notes', params: ['%E0%A4%A'] });
   });
 
@@ -25,6 +25,17 @@ describe('parseHash', () => {
     }
     expect(originProject(parseHash(href('notes', 'n', 'item')))).toBeUndefined();
     expect(originProject(parseHash(href('notes', 'new', 'item', 'project', 'proj')))).toBeUndefined();
+  });
+
+  it('knows when an item came from Home, and which field to edit', () => {
+    expect(fromHome(parseHash(hrefFromHome('wins', 'a')))).toBe(true);
+    expect(fromHome(parseHash(href('wins', 'w', 'a')))).toBe(false);
+    expect(editField(parseHash(href('wins', 'w', 'a')))).toBeUndefined();
+    expect(editField(parseHash(href('wins', 'w', 'a', 'edit', 'source')))).toBe('source');
+    expect(editField(parseHash(hrefFromHome('wins', 'a', 'edit', 'source')))).toBe('source');
+    const viaProject = parseHash(hrefFromProject('wins', 'a', 'edit', 'edit', 'before'));
+    expect(editField(viaProject)).toBe('before');
+    expect(originProject(viaProject)).toBe('edit');
   });
 
   it('round-trips through href', () => {

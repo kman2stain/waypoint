@@ -1,18 +1,17 @@
-import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { Modal } from '../components/Modal';
 import { Chevron, StatusIcon } from '../components/StatusIcon';
 import { put } from '../db/db';
 import { useAll, useMeta } from '../db/hooks';
-import { STATUS_LABELS, type Meta, type Milestone, type Phase, type Project, type Win } from '../db/schema';
+import { STATUS_LABELS, type Meta, type Milestone, type Phase, type Project } from '../db/schema';
 import { addMonths, formatDate, formatMonth, isISODate, monthsSince, todayISO } from '../lib/dates';
+import { currentPhaseIndex, phaseLabel } from '../lib/phases';
 import { href } from '../router';
 
 export function Roadmap() {
   const phases = useAll<Phase>('phases');
   const milestones = useAll<Milestone>('milestones');
   const projects = useAll<Project>('projects');
-  const wins = useAll<Win>('wins');
   const meta = useMeta();
   const [openPhases, setOpenPhases] = useState(loadOpenPhases);
   const togglePhase = (id: string, open: boolean) => {
@@ -31,24 +30,10 @@ export function Roadmap() {
   const elapsed = start ? monthsSince(start) : undefined;
   const projName = new Map(projects.map((p) => [p.id, p.name]));
   const sortedPhases = [...phases].sort((a, b) => a.order - b.order);
-  const currentIdx =
-    elapsed === undefined ? -1 : sortedPhases.findIndex((p) => elapsed >= p.monthsFrom && elapsed < p.monthsTo);
+  const currentIdx = currentPhaseIndex(sortedPhases, elapsed);
 
   return (
     <div>
-      <StartDate meta={meta}>
-        {start && elapsed !== undefined && (
-          <Overview
-            start={start}
-            elapsed={elapsed}
-            phases={sortedPhases}
-            milestones={milestones}
-            wins={wins?.length ?? 0}
-            projects={projects.filter((p) => !p.archived).length}
-          />
-        )}
-      </StartDate>
-
       {sortedPhases.map((phase, idx) => {
         const items = milestones.filter((m) => m.phaseId === phase.id).sort((a, b) => a.order - b.order);
         const done = items.filter((m) => m.status === 'done').length;
@@ -75,7 +60,7 @@ export function Roadmap() {
                   <svg class="phase-chevron" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
-                  {phase.title}
+                  {phaseLabel(phase, start)}
                 </button>
                 {isCurrent && <span class="badge badge-accent">Now</span>}
               </h2>
@@ -83,16 +68,10 @@ export function Roadmap() {
                 {done}/{items.length}
               </span>
             </div>
-            {start && (
-              <p class="muted small phase-dates">
-                {formatMonth(addMonths(start, phase.monthsFrom))} – {formatMonth(addMonths(start, phase.monthsTo))}
-                {!open && items.length > 0 && ` · ${items.length} milestone${items.length === 1 ? '' : 's'}`}
-              </p>
-            )}
             <div
               class="progress"
               role="progressbar"
-              aria-label={`${phase.title} progress`}
+              aria-label={`${phaseLabel(phase, start)} progress`}
               aria-valuemin={0}
               aria-valuemax={items.length}
               aria-valuenow={done}
@@ -130,6 +109,10 @@ export function Roadmap() {
           </section>
         );
       })}
+
+      <div style={{ marginTop: '1.75rem' }}>
+        <StartDate meta={meta} />
+      </div>
     </div>
   );
 }
@@ -145,97 +128,6 @@ function loadOpenPhases(): Record<string, boolean> {
   }
 }
 
-function Overview(props: {
-  start: string;
-  elapsed: number;
-  phases: Phase[];
-  milestones: Milestone[];
-  wins: number;
-  projects: number;
-}) {
-  const { start, elapsed, phases, milestones } = props;
-  const total = milestones.length;
-  const done = milestones.filter((m) => m.status === 'done').length;
-  const active = milestones.filter((m) => m.status === 'in_progress').length;
-  const planMonths = Math.max(0, ...phases.map((p) => p.monthsTo));
-  const nextGate = milestones
-    .filter((m) => m.kind === 'gate' && m.status !== 'done' && m.gateMonth !== undefined)
-    .sort((a, b) => a.gateMonth! - b.gateMonth!)[0];
-
-  let when: string;
-  if (elapsed < 0) when = `Starts ${formatDate(start)}`;
-  else if (elapsed >= planMonths) when = 'Plan period complete';
-  else when = `Month ${elapsed + 1} of ${planMonths}`;
-
-  return (
-    <div class="overview">
-      <span class="overview-when">{when}</span>
-
-      {(props.wins > 0 || props.projects > 0) && (
-        <a class="overview-delivered" href={href('wins')}>
-          <span class="overview-delivered-label">Delivered so far</span>
-          <span class="overview-delivered-nums">
-            <span>
-              <strong>{props.wins}</strong> win{props.wins === 1 ? '' : 's'}
-            </span>
-            <span>
-              <strong>{props.projects}</strong> project{props.projects === 1 ? '' : 's'}
-            </span>
-          </span>
-          <Chevron />
-        </a>
-      )}
-
-      <div class="overview-plan-head">
-        <span class="muted small">Plan milestones</span>
-        <span class="muted small">
-          {done} of {total} done
-        </span>
-      </div>
-      <div
-        class="progress progress-lg"
-        role="progressbar"
-        aria-label="Plan milestones done"
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={done}
-        aria-valuetext={`${done} of ${total} done, ${active} in progress`}
-      >
-        <span style={{ width: total ? `${(done / total) * 100}%` : '0%' }} />
-        <span class="progress-partial" style={{ width: total ? `${(active / total) * 100}%` : '0%' }} />
-      </div>
-      <dl class="overview-stats">
-        <div>
-          <dt>Done</dt>
-          <dd>{done}</dd>
-        </div>
-        <div>
-          <dt>In progress</dt>
-          <dd>{active}</dd>
-        </div>
-        <div>
-          <dt>To do</dt>
-          <dd>{total - done - active}</dd>
-        </div>
-      </dl>
-      {nextGate && (
-        <a class="overview-gate" href={href('roadmap', 'm', nextGate.id)}>
-          <span class="badge badge-warn">Next decision gate</span>
-          <span class="overview-gate-when">
-            {formatMonth(addMonths(start, nextGate.gateMonth!))} ·{' '}
-            {gateCountdown(nextGate.gateMonth! - Math.max(elapsed, 0))}
-          </span>
-        </a>
-      )}
-    </div>
-  );
-}
-
-function gateCountdown(months: number): string {
-  if (months <= 0) return 'due now';
-  return `in ${months} month${months === 1 ? '' : 's'}`;
-}
-
 function rowSub(m: Milestone, project?: string): string {
   const parts: string[] = [STATUS_LABELS[m.status]];
   if (m.targetDate) parts.push(`Target ${formatDate(m.targetDate)}`);
@@ -244,7 +136,7 @@ function rowSub(m: Milestone, project?: string): string {
   return parts.join(' · ');
 }
 
-function StartDate(props: { meta: Meta | undefined; children?: ComponentChildren }) {
+export function StartDate(props: { meta: Meta | undefined }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const start = props.meta?.startDate;
@@ -267,12 +159,11 @@ function StartDate(props: { meta: Meta | undefined; children?: ComponentChildren
     <div class="card start-card">
       {start ? (
         <>
-          {props.children}
           <div class="start-row">
             <span class="muted small">
               Plan started <strong>{formatDate(start)}</strong>
             </span>
-            <button type="button" class="link-button small" onClick={openEditor}>
+            <button type="button" class="text-link" onClick={openEditor}>
               Change
             </button>
           </div>

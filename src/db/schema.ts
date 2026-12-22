@@ -61,9 +61,23 @@ export interface Milestone extends Base {
   projectId?: ID;
 }
 
+export const PROJECT_STATUSES = ['live', 'testing', 'in_progress', 'waiting', 'retired'] as const;
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
+  live: 'Live',
+  testing: 'Testing',
+  in_progress: 'In progress',
+  waiting: 'Waiting',
+  retired: 'Retired',
+};
+
 export interface Project extends Base {
   name: string;
   archived: boolean;
+  /** Where the work stands. Absent until the user chooses one: never guessed. */
+  status?: ProjectStatus;
+  /** One line on what it is or what it's waiting for. */
+  summary?: string;
 }
 
 export interface Note extends Base {
@@ -78,6 +92,9 @@ export interface Win extends Base {
   /** Only ever what the user typed. Never computed or estimated. */
   before?: number;
   after?: number;
+  /** Used instead of before / after when the value isn't a plain number, e.g. "40 min". */
+  beforeText?: string;
+  afterText?: string;
   unit?: string;
   date?: ISODate;
   /** Source / confirmed by. */

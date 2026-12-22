@@ -1,59 +1,59 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { EmptyState } from '../components/EmptyState';
 import { Link } from '../components/Link';
 import { useAll } from '../db/hooks';
-import type { Milestone, Project, Win } from '../db/schema';
+import type { Win } from '../db/schema';
 import { copyText } from '../lib/clipboard';
 import { buildCvBullet } from '../lib/cvBullet';
-import { formatDate } from '../lib/dates';
-import { formatNumber } from '../lib/numbers';
+import { hasProof, rankWins, winResult } from '../lib/wins';
 import { href } from '../router';
 
-export function winSortKey(w: Win): string {
-  return w.date ?? w.createdAt.slice(0, 10);
-}
+const FILTERS = { all: 'All', result: 'Results', proof: 'Needs proof' } as const;
+type Filter = keyof typeof FILTERS;
+const matches: Record<Filter, (w: Win) => boolean> = {
+  all: () => true,
+  result: (w) => winResult(w) !== null,
+  proof: (w) => !hasProof(w),
+};
+
+// Kept between visits, so opening a win and coming back keeps the filter.
+let lastFilter: Filter = 'all';
 
 export function Wins() {
   const wins = useAll<Win>('wins');
-  const milestones = useAll<Milestone>('milestones');
-  const projects = useAll<Project>('projects');
+  const [filter, setFilter] = useState<Filter>(lastFilter);
   const [copied, setCopied] = useState<{ id: string; msg: string } | null>(null);
 
-  const msTitle = useMemo(() => new Map((milestones ?? []).map((m) => [m.id, m.title])), [milestones]);
-  const projName = useMemo(() => new Map((projects ?? []).map((p) => [p.id, p.name])), [projects]);
+  if (!wins) return <p class="muted">Loading…</p>;
 
-  if (!wins || !milestones || !projects) return <p class="muted">Loading…</p>;
-
-  const sorted = [...wins].sort((a, b) => winSortKey(b).localeCompare(winSortKey(a)) || b.createdAt.localeCompare(a.createdAt));
-
-  const copy = async (id: string, text: string, placeholders: number) => {
-    const ok = await copyText(text);
-    const msg = !ok
-      ? "Couldn't copy. Press and hold the text to copy it."
-      : placeholders
-        ? `Copied. Fill in the ${placeholders === 1 ? 'placeholder' : `${placeholders} placeholders`} before using it.`
-        : 'Copied.';
-    setCopied({ id, msg });
-    setTimeout(() => setCopied((c) => (c?.id === id && c.msg === msg ? null : c)), placeholders ? 6000 : 2500);
+  const sorted = rankWins(wins);
+  const shown = sorted.filter(matches[filter]);
+  const pick = (f: Filter) => {
+    lastFilter = f;
+    setFilter(f);
   };
 
   const all = sorted.map((w) => buildCvBullet(w));
   const allText = all.map((b) => `• ${b.text}`).join('\n');
   const allPlaceholders = all.reduce((n, b) => n + b.missing.length, 0);
 
+  const copy = async (id: string, text: string, placeholders: number, unproven = false) => {
+    const ok = await copyText(text);
+    const msg = !ok
+      ? "Couldn't copy. Press and hold the text to copy it."
+      : placeholders
+        ? `Copied. Fill in the ${placeholders === 1 ? 'placeholder' : `${placeholders} placeholders`} before using it.`
+        : unproven
+          ? 'Copied. It includes a number with no proof yet, so check it before using it.'
+          : 'Copied.';
+    setCopied({ id, msg });
+    setTimeout(() => setCopied((c) => (c?.id === id && c.msg === msg ? null : c)), placeholders || unproven ? 6000 : 2500);
+  };
+
   return (
     <div>
-      <p class="muted" style={{ marginTop: 0 }}>
-        Log results as they happen, with the real numbers and who confirmed them. CV bullets only ever use what you
-        typed.
-      </p>
-
-      <Link class="btn btn-primary" href={href('wins', 'new')}>
-        + Add win
-      </Link>
-
       {wins.length === 0 ? (
-        <div style={{ marginTop: '1rem' }}>
+        <div>
           <EmptyState title="No wins yet">
             A win is any change you can point to: a report that now takes 30 minutes instead of 6 hours, fewer errors, a
             tool people use. Add it with the before and after numbers when you have them.
@@ -61,45 +61,57 @@ export function Wins() {
         </div>
       ) : (
         <>
+          <div class="seg-options" role="group" aria-label="Show">
+            {(Object.keys(FILTERS) as Filter[]).map((f) => (
+              <button
+                key={f}
+                type="button"
+                class={filter === f ? 'seg-option checked' : 'seg-option'}
+                aria-pressed={filter === f}
+                onClick={() => pick(f)}
+              >
+                {FILTERS[f]} {wins.filter(matches[f]).length}
+              </button>
+            ))}
+          </div>
+
+          {shown.length === 0 && (
+            <p class="muted">{filter === 'proof' ? 'Every win has proof.' : 'No wins with a number yet. Open a win and add its before and after.'}</p>
+          )}
+
           <ul class="win-list">
-            {sorted.map((w, i) => {
-              const bullet = all[i];
-              const hasNumbers = w.before !== undefined || w.after !== undefined;
-              const where = [w.projectId ? projName.get(w.projectId) : null, w.milestoneId ? msTitle.get(w.milestoneId) : null]
-                .filter(Boolean)
-                .join(' · ');
+            {shown.map((w) => {
+              const bullet = buildCvBullet(w);
+              const result = winResult(w);
+              const proof = hasProof(w);
               return (
                 <li key={w.id} class="win-card">
                   <Link class="win-main" href={href('wins', 'w', w.id)}>
-                    <span class="win-top">
-                      <strong class="win-title">{w.title}</strong>
-                      {w.date && <span class="win-date">{formatDate(w.date)}</span>}
-                    </span>
-                    {hasNumbers && (
-                      <span class="win-numbers">
-                        {w.before !== undefined ? formatNumber(w.before) : '?'}
-                        <span aria-label="to"> → </span>
-                        {w.after !== undefined ? formatNumber(w.after) : '?'}
-                        {w.unit ? <span class="win-unit"> {w.unit}</span> : null}
+                    {result && (
+                      <span class={proof ? 'win-result' : 'win-result win-result-unproven'}>
+                        {result} {w.unit && <span class="win-unit">{w.unit}</span>}
                       </span>
                     )}
-                    {where && <span class="win-where">{where}</span>}
+                    <strong class="win-title">{w.title}</strong>
+                    {proof ? <span class="win-proof">Proof: {w.source}</span> : <span class="small warn-ink">No proof yet</span>}
                   </Link>
-                  <div class="win-foot">
-                    {w.source ? (
-                      <span class="win-source">
-                        <CheckIcon />
-                        <span class="win-source-text">{w.source}</span>
-                      </span>
-                    ) : (
-                      <span class="win-source win-source-missing">No source yet</span>
+                  <div class="win-actions">
+                    {!proof && (
+                      <Link class="btn btn-outline" href={href('wins', 'w', w.id, 'edit', 'source')}>
+                        + Proof
+                      </Link>
+                    )}
+                    {!result && (
+                      <Link class="btn btn-outline" href={href('wins', 'w', w.id, 'edit', 'before')}>
+                        + Number
+                      </Link>
                     )}
                     <button
                       type="button"
-                      class="btn btn-ghost btn-small"
-                      onClick={() => copy(w.id, bullet.text, bullet.missing.length)}
+                      class="btn btn-soft"
+                      onClick={() => copy(w.id, bullet.text, bullet.missing.length, !!result && !proof)}
                     >
-                      {copied?.id === w.id ? 'Copied' : 'Copy CV bullet'}
+                      {copied?.id === w.id ? 'Copied' : 'Copy for CV'}
                     </button>
                   </div>
                   {copied?.id === w.id && copied.msg !== 'Copied.' && (
@@ -117,21 +129,13 @@ export function Wins() {
               <span class="muted small" role="status" aria-live="polite">
                 {copied?.id === 'all' ? copied.msg : ''}
               </span>
-              <button type="button" class="btn" onClick={() => copy('all', allText, allPlaceholders)}>
-                Copy all {wins.length} as CV bullets
+              <button type="button" class="btn" onClick={() => copy('all', allText, allPlaceholders, sorted.some((w) => winResult(w) && !hasProof(w)))}>
+                Copy all {wins.length} for CV
               </button>
             </div>
           )}
         </>
       )}
     </div>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" class="win-check">
-      <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
   );
 }

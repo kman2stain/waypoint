@@ -71,7 +71,7 @@ export function Notes() {
         </label>
         <textarea
           id="capture"
-          rows={3}
+          rows={2}
           placeholder="Capture a thought… use #tags like #sql"
           value={text}
           onInput={(e) => updateText(e.currentTarget.value)}
@@ -151,15 +151,6 @@ export function Notes() {
                     {n.milestoneId && msTitle.get(n.milestoneId) && <> · ↳ {msTitle.get(n.milestoneId)}</>}
                     {n.projectId && projName.get(n.projectId) && <> · {projName.get(n.projectId)}</>}
                   </span>
-                  {n.tags.length > 0 && (
-                    <span class="note-tags">
-                      {n.tags.map((t) => (
-                        <span key={t} class="chip chip-static">
-                          #{t}
-                        </span>
-                      ))}
-                    </span>
-                  )}
                 </Link>
               </li>
             ))}

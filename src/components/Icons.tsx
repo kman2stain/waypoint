@@ -51,3 +51,9 @@ export const MoreIcon = () => (
     <circle cx="18.5" cy="12" r="1.4" />
   </svg>
 );
+
+export const HomeIcon = () => (
+  <svg {...base}>
+    <path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z" />
+  </svg>
+);

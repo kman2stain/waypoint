@@ -48,7 +48,9 @@ You are helping me load my real internship history into Waypoint, a personal car
 
 - Only use facts I have actually told you. Do not invent, estimate, round, or fill in "typical" values.
 - A win's `before` and `after` must be numbers I have explicitly stated. If I didn't give a number, leave that field out completely. A win with neither number is shown as a plain line; if only one is missing, the app shows a placeholder for it so I can fill it in myself.
-- Every win that has a number must have a `source` saying who or what confirms it (e.g. `"Ops manager email, 12 Mar"`). If there is no source, leave the numbers out and describe what you know in `context`.
+- `before`/`after` hold plain numbers. For anything else I stated, use `beforeText`/`afterText` exactly as I said it (`"40 min"`, `"5–6 min"`). A single result goes in `afterText` alone (`"100 orders in 30 min"`).
+- A project's `status` must be one I've confirmed. If I haven't said, leave it out.
+- Every win that has a number must have a `source` saying who or what confirms it (e.g. `"Ops manager email, 12 Mar"`). If there is no source, leave the numbers out and describe what you know in `context`, unless I ask you to include my own figure: the app then marks it as having no proof.
 - No percentages or calculated differences anywhere.
 - If you're not sure whether something happened or is finished, don't mark it done. Put it in a note instead and list it in your summary.
 - Keep wording plain and honest. No marketing language.
@@ -83,11 +85,12 @@ milestone: { id, phaseId, order, title, kind: "task" | "gate", gateMonth? (gates
 
 evidence:  { id, text, date?, confirmedBy? }            text is required
 
-project:   { id, name, archived: false, createdAt, updatedAt }
+project:   { id, name, archived: false, status?: "live" | "testing" | "in_progress" | "waiting" | "retired",
+             summary? (one line: what it does or is waiting for), createdAt, updatedAt }
 
 note:      { id, text, tags: [...], milestoneId?, projectId?, createdAt, updatedAt }
 
-win:       { id, title, before?, after?, unit?, date?, source?, context?,
+win:       { id, title, before?, after?, beforeText?, afterText?, unit?, date?, source?, context?,
              milestoneId?, projectId?, createdAt, updatedAt }
   title: what I changed or delivered, e.g. "Automated the weekly stock report"
   unit:  e.g. "hours/week", "errors/month", "users"

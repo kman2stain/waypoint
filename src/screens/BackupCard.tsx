@@ -50,7 +50,7 @@ interface Prepared {
   counts: Counts;
 }
 
-export function BackupCard() {
+export function BackupCard(props: { syncing: boolean }) {
   const meta = useMeta();
   const reminders = useAll<Reminder>('reminders');
 
@@ -139,8 +139,9 @@ export function BackupCard() {
           <dd>{lastBackupText(meta?.lastExportAt)}</dd>
         </dl>
         <p class="muted small" style={{ margin: '0.5rem 0 0' }}>
-          Your data lives only on this phone. A backup is one file you keep in iCloud Drive; it restores everything if
-          you change or reset your phone.
+          {props.syncing
+            ? 'Cloud sync already keeps a copy in your private GitHub repo. A backup file is an extra copy you hold yourself.'
+            : 'Your data lives only on this phone. A backup is one file you keep in iCloud Drive; it restores everything if you change or reset your phone.'}
         </p>
         {error && (
           <p role="alert" class="error-text">
@@ -162,7 +163,9 @@ export function BackupCard() {
         </div>
         {reminders && !reminders.some((r) => r.kind === 'backup') && (
           <p class="small" style={{ margin: 0 }}>
-            <Link href={href('reminders', 'new', 'backup')}>Set a recurring backup reminder in your Calendar →</Link>
+            <Link class="text-link" href={href('reminders', 'new', 'backup')}>
+              Set a backup reminder
+            </Link>
           </p>
         )}
         <input

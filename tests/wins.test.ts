@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildCvBullet, PLACEHOLDER_AFTER, PLACEHOLDER_BEFORE } from '../src/lib/cvBullet';
-import { parseUserNumber } from '../src/lib/numbers';
+import type { Win } from '../src/db/schema';
+import { parseUserNumber, splitValue } from '../src/lib/numbers';
+import { rankWins, winResult } from '../src/lib/wins';
 
 describe('parseUserNumber', () => {
   it('accepts plain numbers and a decimal point or comma', () => {
@@ -32,9 +34,8 @@ describe('buildCvBullet', () => {
       after: 0.5,
       unit: 'hours/week',
       date: '2027-03-15',
-      source: 'Ops manager',
     });
-    expect(b.text).toBe('Automated the weekly stock report: from 6 to 0.5 hours/week (Mar 2027; confirmed by Ops manager).');
+    expect(b.text).toBe('Automated the weekly stock report: from 6 to 0.5 hours/week (Mar 2027).');
     expect(b.missing).toEqual([]);
   });
 
@@ -49,8 +50,8 @@ describe('buildCvBullet', () => {
   });
 
   it('writes a plain line with no placeholders when there are no numbers', () => {
-    const none = buildCvBullet({ title: 'Wrote 21-page PR to PO user guide', source: 'IT lead' });
-    expect(none.text).toBe('Wrote 21-page PR to PO user guide (confirmed by IT lead).');
+    const none = buildCvBullet({ title: 'Wrote 21-page user guide' });
+    expect(none.text).toBe('Wrote 21-page user guide.');
     expect(none.missing).toEqual([]);
     expect(buildCvBullet({ title: 'Built the PR approval app' }).text).toBe('Built the PR approval app.');
   });
@@ -63,7 +64,7 @@ describe('buildCvBullet', () => {
 
   it('only contains digits that came from the user', () => {
     const cases = [
-      { title: 'Faster month-end', before: 5, after: 2, unit: 'days', date: '2027-01-10', source: 'Finance lead' },
+      { title: 'Faster month-end', before: 5, after: 2, unit: 'days', date: '2027-01-10' },
       { title: 'Fewer manual steps', after: 4 },
       { title: 'Dashboard adoption', before: 0, after: 35, unit: 'weekly users' },
     ];
@@ -78,5 +79,42 @@ describe('buildCvBullet', () => {
 
   it('keeps zero as a real number', () => {
     expect(buildCvBullet({ title: 'Late shipments', before: 12, after: 0 }).text).toBe('Late shipments: from 12 to 0.');
+  });
+});
+
+describe('worded values', () => {
+  it('keeps plain numbers as numbers and anything else exactly as typed', () => {
+    expect(splitValue('40')).toEqual({ number: 40 });
+    expect(splitValue(' 40 min ')).toEqual({ text: '40 min' });
+    expect(splitValue('1,200')).toEqual({ text: '1,200' });
+    expect(splitValue('')).toEqual({});
+  });
+
+  it('shows before and after, or a single worded result', () => {
+    expect(winResult({ beforeText: '40 min', afterText: '13 s' })).toBe('40 min → 13 s');
+    expect(winResult({ before: 6, after: 0.5 })).toBe('6 → 0.5');
+    expect(winResult({ afterText: '100 orders in 30 min' })).toBe('100 orders in 30 min');
+    expect(winResult({ after: 3 })).toBe('? → 3');
+    expect(winResult({})).toBeNull();
+  });
+
+  it('writes them into the CV line, and never the source', () => {
+    const w = { title: 'Automated packing lists', beforeText: '40 min', afterText: '13 s', unit: 'per order', source: 'Jo Bloggs, email' };
+    expect(buildCvBullet(w).text).toBe('Automated packing lists: from 40 min to 13 s per order.');
+    expect(buildCvBullet({ title: 'Built a bot', afterText: '100 orders in 30 min' })).toEqual({
+      text: 'Built a bot: 100 orders in 30 min.',
+      missing: [],
+    });
+  });
+
+  it('ranks a result with proof first, then a result, then the rest by date', () => {
+    const win = (id: string, x: Partial<Win>): Win => ({ id, title: id, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', ...x });
+    const order = rankWins([
+      win('old', { date: '2026-10-01' }),
+      win('new', { date: '2026-12-01' }),
+      win('claimed', { after: 3 }),
+      win('proven', { after: 3, source: 'x', date: '2026-01-01' }),
+    ]).map((w) => w.id);
+    expect(order).toEqual(['proven', 'claimed', 'new', 'old']);
   });
 });

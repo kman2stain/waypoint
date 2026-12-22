@@ -22,3 +22,10 @@ export function parseUserNumber(raw: string): ParsedNumber {
 export function formatNumber(n: number): string {
   return String(n);
 }
+
+/** A before/after value as typed: a plain number is stored as one, anything else ("40 min", "5–6") as text. */
+export function splitValue(raw: string): { number?: number; text?: string } {
+  const p = parseUserNumber(raw);
+  if (p.kind === 'empty') return {};
+  return p.kind === 'ok' ? { number: p.value } : { text: raw.trim() };
+}

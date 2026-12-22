@@ -3,31 +3,24 @@ import { useState } from 'preact/hooks';
 import { confirmAction } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Link } from '../components/Link';
-import { ProjectNameModal } from '../components/ProjectNameModal';
-import { Chevron, StatusIcon } from '../components/StatusIcon';
+import { applyProjectFields, ProjectModal, type ProjectFields } from '../components/ProjectModal';
+import { Chevron, ProjectStatusIcon, StatusIcon } from '../components/StatusIcon';
+import { ViewHead } from '../components/ViewHead';
 import { put, write } from '../db/db';
-import { useAll } from '../db/hooks';
-import { STATUS_LABELS, type Milestone, type Note, type Phase, type Project, type Win } from '../db/schema';
+import { useAll, useMeta } from '../db/hooks';
+import { PROJECT_STATUS_LABELS, STATUS_LABELS, type Milestone, type Note, type Phase, type Project, type Win } from '../db/schema';
 import { formatDate } from '../lib/dates';
 import { formatDateTime, plural } from '../lib/format';
-import { formatNumber } from '../lib/numbers';
+import { phaseLabel } from '../lib/phases';
 import { deleteProjectOps, projectItems } from '../lib/projects';
+import { hasProof, rankWins, winResult } from '../lib/wins';
 import { href, hrefFromProject, navigate } from '../router';
-import { winSortKey } from './Wins';
 
-function winNumbers(w: Win): string | null {
-  if (w.before === undefined && w.after === undefined) return null;
-  const show = (n?: number) => (n === undefined ? '?' : formatNumber(n));
-  return `${show(w.before)} → ${show(w.after)}${w.unit ? ` ${w.unit}` : ''}`;
-}
-
-function Section(props: { title: string; count: number; empty: string; children: ComponentChildren }) {
+function Section(props: { title: string; children: ComponentChildren }) {
   return (
-    <section>
-      <h2 class="section-title">
-        {props.title} {props.count > 0 && `(${props.count})`}
-      </h2>
-      {props.count ? <ul class="list">{props.children}</ul> : <p class="muted small">{props.empty}</p>}
+    <section class="group">
+      <h2 class="group-title">{props.title}</h2>
+      <ul class="list">{props.children}</ul>
     </section>
   );
 }
@@ -38,7 +31,8 @@ export function ProjectDetail(props: { id: string }) {
   const phases = useAll<Phase>('phases');
   const notes = useAll<Note>('notes');
   const wins = useAll<Win>('wins');
-  const [renaming, setRenaming] = useState(false);
+  const meta = useMeta();
+  const [editing, setEditing] = useState(false);
 
   if (!projects || !milestones || !phases || !notes || !wins) return <p class="muted">Loading…</p>;
 
@@ -58,15 +52,18 @@ export function ProjectDetail(props: { id: string }) {
   const phaseOrder = (m: Milestone) => phaseById.get(m.phaseId)?.order ?? 0;
   const linkedMilestones = [...items.milestones].sort((a, b) => phaseOrder(a) - phaseOrder(b) || a.order - b.order);
   const linkedNotes = [...items.notes].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const linkedWins = [...items.wins].sort((a, b) => winSortKey(b).localeCompare(winSortKey(a)));
-  const done = linkedMilestones.filter((m) => m.status === 'done').length;
+  const linkedWins = rankWins(items.wins);
+  const top = linkedWins.find((w) => winResult(w));
+  const noProof = linkedWins.find((w) => !hasProof(w));
+  const status = project.archived ? 'retired' : project.status;
+  const retired = status === 'retired';
 
   // Say why an item is here when it has no project of its own.
   const via = (r: Note | Win) => (!r.projectId && r.milestoneId ? `via ${msTitle.get(r.milestoneId)}` : null);
 
-  const rename = async (name: string) => {
-    await put('projects', { ...project, name, updatedAt: new Date().toISOString() });
-    setRenaming(false);
+  const save = async (fields: ProjectFields) => {
+    await put('projects', { ...applyProjectFields(project, fields), updatedAt: new Date().toISOString() });
+    setEditing(false);
   };
 
   const remove = async () => {
@@ -84,89 +81,117 @@ export function ProjectDetail(props: { id: string }) {
     await navigate(href('projects'));
   };
 
+  const todo = retired
+    ? []
+    : [
+        linkedWins[0] && !top && { key: 'number', title: 'Add a result', sub: 'A before and after, or one number', win: linkedWins[0], field: 'before' },
+        noProof && { key: 'proof', title: 'Add proof', sub: noProof.title, win: noProof, field: 'source' },
+      ].filter((t) => !!t);
+
   return (
-    <div>
-      <div class="card">
-        <div class="project-head">
-          <h2>{project.name}</h2>
-          <button type="button" class="btn btn-ghost" onClick={() => setRenaming(true)}>
-            Rename
+    <div class="view">
+      <ViewHead title={project.name} onEdit={() => setEditing(true)} />
+      <p class={`pstatus-line pstatus-${status ?? 'none'}`}>
+        <ProjectStatusIcon status={status} />
+        {status ? (
+          <strong>{PROJECT_STATUS_LABELS[status]}</strong>
+        ) : (
+          <button type="button" class="text-link" onClick={() => setEditing(true)}>
+            Set a status
           </button>
-        </div>
-        {linkedMilestones.length > 0 && (
-          <>
-            <p class="muted small" style={{ margin: '0.25rem 0 0' }}>
-              {done} of {plural(linkedMilestones.length, 'milestone')} done
-            </p>
-            <div
-              class="progress project-progress"
-              role="progressbar"
-              aria-label={`${project.name} progress`}
-              aria-valuemin={0}
-              aria-valuemax={linkedMilestones.length}
-              aria-valuenow={done}
-            >
-              <span style={{ width: `${(done / linkedMilestones.length) * 100}%` }} />
-            </div>
-          </>
         )}
-      </div>
+      </p>
+      {project.summary && <p class="view-lead">{project.summary}</p>}
 
-      <Section
-        title="Milestones"
-        count={linkedMilestones.length}
-        empty="None yet. Open a milestone in Roadmap and choose this project."
-      >
-        {linkedMilestones.map((m) => (
-          <li key={m.id}>
-            <Link class="row" href={hrefFromProject('roadmap', m.id, project.id)}>
-              <StatusIcon status={m.status} />
-              <span class="row-main">
-                <span class="row-title">{m.title}</span>
-                <span class="row-sub">
-                  {[STATUS_LABELS[m.status], phaseById.get(m.phaseId)?.title].filter(Boolean).join(' · ')}
+      {top && (
+        <Link class={`result ${hasProof(top) ? 'result-proven' : 'result-unproven'}`} href={hrefFromProject('wins', top.id, project.id)}>
+          <span class="result-value">{winResult(top)}</span>
+          {top.unit && <span>{top.unit}</span>}
+          <span class="small">{hasProof(top) ? `Proof: ${top.source}` : 'Your own figure, no proof yet'}</span>
+        </Link>
+      )}
+
+      {todo.length > 0 && (
+        <Section title="To make this CV-ready">
+          {todo.map((t) => (
+            <li key={t.key}>
+              <Link class="row" href={hrefFromProject('wins', t.win.id, project.id, 'edit', t.field)}>
+                <span class="row-main">
+                  <strong>{t.title}</strong>
+                  <span class="row-sub">{t.sub}</span>
                 </span>
-              </span>
-              <Chevron />
-            </Link>
-          </li>
-        ))}
-      </Section>
+                <Chevron />
+              </Link>
+            </li>
+          ))}
+        </Section>
+      )}
 
-      <Section title="Notes" count={linkedNotes.length} empty="None yet. Choose this project when editing a note.">
-        {linkedNotes.map((n) => (
-          <li key={n.id}>
-            <Link class="row" href={hrefFromProject('notes', n.id, project.id)}>
-              <span class="row-main">
-                <span class="note-text">{n.text}</span>
-                <span class="row-sub">{[formatDateTime(n.createdAt), via(n)].filter(Boolean).join(' · ')}</span>
-              </span>
-              <Chevron />
-            </Link>
-          </li>
-        ))}
-      </Section>
+      {linkedWins.length > 0 && (
+        <Section title="Wins">
+          {linkedWins.map((w) => (
+            <li key={w.id}>
+              <Link class="row" href={hrefFromProject('wins', w.id, project.id)}>
+                <span class="row-main">
+                  <strong>{w.title}</strong>
+                  <span class="row-sub">
+                    {[w.date ? formatDate(w.date) : null, hasProof(w) ? 'Has proof' : 'No proof yet', via(w)].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+                <Chevron />
+              </Link>
+            </li>
+          ))}
+        </Section>
+      )}
 
-      <Section title="Wins" count={linkedWins.length} empty="None yet. Choose this project when editing a win.">
-        {linkedWins.map((w) => (
-          <li key={w.id}>
-            <Link class="row" href={hrefFromProject('wins', w.id, project.id)}>
-              <span class="row-main">
-                <span class="row-title">{w.title}</span>
-                {winNumbers(w) && <strong>{winNumbers(w)}</strong>}
-                <span class="row-sub">{[w.date ? formatDate(w.date) : null, via(w)].filter(Boolean).join(' · ')}</span>
-              </span>
-              <Chevron />
-            </Link>
-          </li>
-        ))}
-      </Section>
+      {linkedMilestones.length > 0 && (
+        <Section title="Milestones">
+          {linkedMilestones.map((m) => {
+            const phase = phaseById.get(m.phaseId);
+            return (
+              <li key={m.id}>
+                <Link class="row" href={hrefFromProject('roadmap', m.id, project.id)}>
+                  <StatusIcon status={m.status} />
+                  <span class="row-main">
+                    <span class="row-title">{m.title}</span>
+                    <span class="row-sub">
+                      {[STATUS_LABELS[m.status], phase && phaseLabel(phase, meta?.startDate)].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <Chevron />
+                </Link>
+              </li>
+            );
+          })}
+        </Section>
+      )}
 
-      <button type="button" class="btn btn-ghost btn-danger-text" style={{ marginTop: '1.5rem' }} onClick={remove}>
+      {linkedNotes.length > 0 && (
+        <Section title="Notes">
+          {linkedNotes.map((n) => (
+            <li key={n.id}>
+              <Link class="row" href={hrefFromProject('notes', n.id, project.id)}>
+                <span class="row-main">
+                  <span class="note-text">{n.text}</span>
+                  <span class="row-sub">{[formatDateTime(n.createdAt), via(n)].filter(Boolean).join(' · ')}</span>
+                </span>
+                <Chevron />
+              </Link>
+            </li>
+          ))}
+        </Section>
+      )}
+
+      {!linkedWins.length && !linkedMilestones.length && !linkedNotes.length && (
+        <p class="muted">Nothing linked yet. Choose this project when editing a milestone, note or win.</p>
+      )}
+
+      <button type="button" class="btn btn-ghost btn-danger-text view-delete" onClick={remove}>
         Delete project
       </button>
 
-      <ProjectNameModal open={renaming} project={project} projects={projects} onClose={() => setRenaming(false)} onSave={rename} />
+      <ProjectModal open={editing} project={project} projects={projects} onClose={() => setEditing(false)} onSave={save} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Checker, isObj, isStr, type Obj } from '../lib/validate';
 import { emitChange, openDB, request, STORES, transactionDone, type StoreName } from './db';
 import {
   MILESTONE_STATUSES,
+  PROJECT_STATUSES,
   REMINDER_KINDS,
   SCHEMA_VERSION,
   type Meta,
@@ -161,6 +162,8 @@ export function validateBackup(json: unknown): ParseResult {
     base(r, p);
     c.str(r, 'name', p, { nonEmpty: true });
     c.bool(r, 'archived', p);
+    c.oneOf(r, 'status', p, PROJECT_STATUSES, { optional: true });
+    c.str(r, 'summary', p, { optional: true });
   });
   list('milestones', (r, p) => {
     base(r, p);
@@ -196,6 +199,8 @@ export function validateBackup(json: unknown): ParseResult {
     c.str(r, 'title', p, { nonEmpty: true });
     c.num(r, 'before', p, { optional: true });
     c.num(r, 'after', p, { optional: true });
+    c.str(r, 'beforeText', p, { optional: true });
+    c.str(r, 'afterText', p, { optional: true });
     c.str(r, 'unit', p, { optional: true });
     c.date(r, 'date', p, { optional: true });
     c.str(r, 'source', p, { optional: true });

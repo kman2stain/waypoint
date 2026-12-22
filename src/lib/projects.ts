@@ -1,6 +1,6 @@
 // What belongs to a project, and how to take a project away safely.
 import type { WriteOp } from '../db/db';
-import type { Milestone, Note, Project, Win } from '../db/schema';
+import type { Milestone, Note, Project, ProjectStatus, Win } from '../db/schema';
 
 export interface ProjectItems {
   milestones: Milestone[];
@@ -37,4 +37,21 @@ export function deleteProjectOps(id: string, all: ProjectItems, now: string): Wr
     }
   }
   return ops;
+}
+
+export interface ProjectGroup {
+  status: ProjectStatus | undefined;
+  projects: Project[];
+}
+
+/** Live work first, retired work last, and projects with no status just before that. Empty groups are left out. */
+export function groupProjects(projects: Project[]): ProjectGroup[] {
+  const order: (ProjectStatus | undefined)[] = ['live', 'testing', 'in_progress', 'waiting', undefined, 'retired'];
+  const statusOf = (p: Project) => (p.archived ? 'retired' : p.status);
+  return order
+    .map((status) => ({
+      status,
+      projects: projects.filter((p) => statusOf(p) === status).sort((a, b) => a.name.localeCompare(b.name)),
+    }))
+    .filter((g) => g.projects.length > 0);
 }
