@@ -39,8 +39,12 @@ const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
 /* ---------- decks ---------- */
 const byId=Object.fromEntries(PACKS.map(p=>[p.id,p]));
-const card=id=>{const[p,n]=id.split('.');return{pack:byId[p],q:byId[p]?.cards[n]?.[0],f:byId[p]?.cards[n]?.[1]}};
-const idsOf=p=>p.cards.map((_,i)=>p.id+'.'+i);
+const card=id=>{const[p,n]=id.split('.');const c=byId[p]?.cards.find(c=>c[0]===+n);return{pack:byId[p],q:c?.[1],f:c?.[2]}};
+const idsOf=p=>p.cards.map(c=>p.id+'.'+c[0]);
+/* questions get cut over time: forget hearts and half-played decks that point at missing or re-cut cards */
+S.saved=S.saved.filter(i=>card(i).q);
+if(S.cut!==2){S.cut=2;S.deck=S.deck.love?{love:S.deck.love}:{}}
+save();
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const LOVE=[];SETS.forEach((s,i)=>{LOVE.push('set'+i);s.forEach((_,n)=>LOVE.push('q'+(i*12+n)))});
 const DECKS={mix:{name:'Surprise us',color:'#ffd45e'},saved:{name:'Saved',color:'#ffa9c6'},love:{name:'36 questions',color:'#ff705c'}};
@@ -48,6 +52,7 @@ const info=d=>byId[d]||DECKS[d];
 function build(d){
  let o;
  if(d==='love')o=LOVE.slice();
+ else if(byId[d]?.ordered)o=idsOf(byId[d]);
  else if(d==='saved')o=S.saved.filter(i=>card(i).q);
  else{
   const all=d==='mix'?PACKS.filter(p=>!p.adult&&p.id!=='mend').flatMap(idsOf):idsOf(byId[d]);
@@ -161,7 +166,7 @@ const ACT={
  more:()=>{open=!open;drawDeck()},
  save:()=>{const id=D().o[D().p],i=S.saved.indexOf(id);i<0?S.saved.push(id):S.saved.splice(i,1);save();drawDeck()},
  again:()=>{build(cur);open=false;drawDeck(1)},
- ask:()=>confirmBox('Start over?',cur==='love'?'You\u2019ll go back to the first set.':'The deck gets reshuffled, new cards first.','Start over',ACT.again),
+ ask:()=>confirmBox('Start over?',cur==='love'?'You\u2019ll go back to the first set.':byId[cur]?.ordered?'You\u2019ll go back to the first card.':'The deck gets reshuffled, new cards first.','Start over',ACT.again),
  adult:()=>{S.adult=1;save();route()},
  min:b=>{G.min=+b.dataset.m;drawGaze()},gaze:startGaze,stop:()=>{stopGaze();G.phase='idle';drawGaze()},
  wipe:()=>confirmBox('Clear everything?','Progress and saved cards on this device will be gone. Your names stay.','Clear',()=>{S.seen={};S.saved=[];S.deck={};save();location.hash=''}),
