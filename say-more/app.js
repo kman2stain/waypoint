@@ -22,6 +22,7 @@ const ART={
  know:arch(20,96,70,'#3b0d24')+eye(48,116,14,1,0)+eye(82,116,14,1,0)+arch(108,92,104,'#ffd45e')+eye(130,146,13,-1,-.3)+eye(162,146,13,-1,-.3),
  us:ball(62,150,58,'#ff705c')+ball(140,138,62,'#3b6fe0')+shut(44,146,10)+shut(76,146,10)+shut(118,132,10)+shut(152,132,10)+grin(62,164,9)+grin(134,152,9)+heart(98,50,2,'#d21f4b'),
  dark:arch(12,84,96,'#3b6fe0')+eye(40,136,12,1,-.4)+shut(68,136,11)+arch(92,100,48,'#ffa9c6')+eye(120,98,13,-1,.6)+eye(154,98,13,-1,.6)+grin(134,124,11),
+ bare:`<rect x="-20" y="70" width="240" height="140" rx="60" fill="#2a0818"/>`+eye(38,116,14,1,0)+eye(72,116,14,1,0)+eye(120,140,14,-1,-.5)+shut(154,140,12).replace(INK,'#fff')+heart(96,44,1.3,'#fff4e6'),
  guess:arch(48,120,60,'#3b6fe0')+eye(86,112,17,-.7,-.8)+eye(130,112,17,-.7,-.8)+ball(108,150,8,INK)+`<path d="M16 62c0-26 38-26 36-2-1 14-18 14-18 28" fill="none" stroke="#fff4e6" stroke-width="11" stroke-linecap="round"/>`+ball(34,108,7,'#fff4e6'),
  ahead:ball(136,62,34,'#fff4e6')+`<path d="M-10 210Q40 110 110 150T200 130V210z" fill="#2f8f5b"/>`+arch(38,46,104,'#ff705c')+arch(80,46,116,'#ffa9c6')+eye(56,128,7,1,-.8)+eye(70,128,7,1,-.8)+eye(98,140,7,1,-.8)+eye(112,140,7,1,-.8),
  mend:arch(4,88,84,'#3b6fe0')+eye(38,128,12,1,.4)+eye(68,128,12,1,.4)+arch(96,88,84,'#ff705c')+eye(120,128,12,-1,.4)+eye(150,128,12,-1,.4)+`<path d="M48 168q46 32 92 0" fill="none" stroke="#fff4e6" stroke-width="15" stroke-linecap="round"/>`,
@@ -42,8 +43,11 @@ const byId=Object.fromEntries(PACKS.map(p=>[p.id,p]));
 const card=id=>{const[p,n]=id.split('.');const c=byId[p]?.cards.find(c=>c[0]===+n);return{pack:byId[p],q:c?.[1],f:c?.[2]}};
 const idsOf=p=>p.cards.map(c=>p.id+'.'+c[0]);
 /* questions get cut over time: forget hearts and half-played decks that point at missing or re-cut cards */
-S.saved=S.saved.filter(i=>card(i).q);
-if(S.cut!==2){S.cut=2;S.deck=S.deck.love?{love:S.deck.love}:{}}
+const MOVED={'dark.5':'bare.5','dark.6':'bare.6','dark.7':'bare.7','dark.9':'bare.9','dark.18':'bare.18','dark.23':'bare.23'};
+S.saved=S.saved.map(i=>MOVED[i]||i).filter(i=>card(i).q);
+for(const i in MOVED)if(S.seen[i]){S.seen[MOVED[i]]=1;delete S.seen[i]}
+if(!(S.cut>=2))S.deck=S.deck.love?{love:S.deck.love}:{};
+if(S.cut!==3){S.cut=3;delete S.deck.dark}
 save();
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const LOVE=[];SETS.forEach((s,i)=>{LOVE.push('set'+i);s.forEach((_,n)=>LOVE.push('q'+(i*12+n)))});
@@ -155,7 +159,7 @@ function drawAbout(){
  [0,1].forEach(i=>$('#name'+i).addEventListener('input',e=>{S.names[i]=e.target.value;save()}));
 }
 function drawGate(){
- app.innerHTML=`<div class="play gaze" style="--c:#ff705c"><div class="bar"><a class="ic" href="#" aria-label="Back to packs" style="color:inherit">${ic('back')}</a></div><div class="mid">${svg(ART.dark)}<h2>For two adults</h2><p>These cards talk about sex and desire. Play only if you\u2019re both 18 or over and both in the mood. Either of you can pass on any card or stop at any time.</p><button class="btn" data-a="adult">We\u2019re both in</button><a class="btn line" href="#">Not tonight</a></div></div>`;
+ app.innerHTML=`<div class="play gaze" style="--c:#ff705c"><div class="bar"><a class="ic" href="#" aria-label="Back to packs" style="color:inherit">${ic('back')}</a></div><div class="mid">${svg(ART[location.hash.slice(6)])}<h2>For two adults</h2><p>These cards talk about sex and desire, some of them bluntly. Play only if you\u2019re both 18 or over and both in the mood. Either of you can pass on any card or stop at any time.</p><button class="btn" data-a="adult">We\u2019re both in</button><a class="btn line" href="#">Not tonight</a></div></div>`;
 }
 let yes=null;
 function confirmBox(title,text,label,fn){yes=fn;dlg.innerHTML=`<h2>${title}</h2><p>${text}</p><div class="row"><button class="btn line" data-a="no">Cancel</button><button class="btn" data-a="yes">${label}</button></div>`;dlg.showModal()}

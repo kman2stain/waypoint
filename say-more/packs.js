@@ -50,21 +50,37 @@ const PACKS = [
 [22,"How do you know I'm not okay before I say so?","What have you learned not to do?"],
 [23,"Finish this: \u201cI don't say it enough, but\u2026\u201d","What usually stops you?"]
 ]},
-{id:'dark',name:'After dark',blurb:'Desire, out loud. Adults only',color:'#ff705c',adult:true,how:'Pass on any card, no reason needed. A curious answer is not a promise.',cards:[
+{id:'dark',name:'After dark',blurb:'Flirty and warm. Adults only',color:'#ff705c',adult:true,how:'Pass on any card, no reason needed.',cards:[
 [0,"When do you feel most wanted by me?","What exactly am I doing?"],
 [1,"Which kiss of ours do you remember best?","Show me."],
 [2,"What do I do, without trying, that turns you on?","How long have you been keeping that to yourself?"],
 [3,"What gets you out of your head and into your body?","And what pulls you straight back out?"],
-[5,"Describe the perfect slow build, from across the room to the bedroom door.","Where would you want it to pause?"],
-[6,"Where do you love being touched that I sometimes skip?","How? Slower, firmer, longer?"],
-[7,"Which memory of us do you go back to when I'm not there?","Where does it start?"],
-[9,"What have you been curious about but too shy to bring up?","Is it a yes, a maybe, or just fun to think about?"],
 [11,"How do you like to be told \u201cnot tonight\u201d?","What makes it feel like \u201cnot tonight\u201d and not \u201cnot you\u201d?"],
+[12,"What's the sexiest thing about me that has nothing to do with my body?","When did you last catch yourself noticing it?"],
 [13,"What would you want me to whisper to you in a crowded room?","I'm listening. Let me practise."],
 [14,"What did you learn about sex growing up that you've had to unlearn?","What did you put in its place?"],
-[18,"What fantasy should probably stay a fantasy, but is fun to tell?","What's the best part of it?"],
+[17,"When have I made you feel beautiful, not just wanted?","What did I say, or not say?"],
 [19,"What do you want from me right afterwards?","Do you usually get it?"],
-[23,"In one sentence, what would you like tonight?","Now ask me."]
+[100,"When did you first want to kiss me?","What were you telling yourself to act normal?"],
+[101,"Where do you love being kissed that isn't your mouth?","Point. I'll take it from there."],
+[102,"What do I wear that makes it hard for you to concentrate?","What goes through your head?"],
+[103,"Look at me for ten seconds without talking. What were you thinking?","Now the uncensored version."]
+]},
+{id:'bare',name:'No filter',blurb:'Raunchy. Say the actual words. Adults only',color:'#ff5c93',adult:true,ordered:true,how:'It gets hotter as it goes. Pass or stop at any time. Saying it out loud is not agreeing to do it.',cards:[
+[100,"What's the best sex we've ever had?","What made it that good? Details."],
+[7,"Which memory of us do you go back to when I'm not there?","Where does it start, and where do you always end up?"],
+[101,"What do I do in bed that you never want me to stop doing?","Slower, faster, softer, harder?"],
+[6,"Where do you love being touched that I sometimes skip?","Take my hand and show me."],
+[103,"What do you like hearing me say in the middle of it?","Want to hear it now?"],
+[5,"Describe the perfect slow build, from across the room to clothes on the floor.","Where would you make me wait?"],
+[105,"Where, other than a bed, do you want me?","Walk me through it."],
+[9,"What have you been curious about but too shy to bring up?","Is it a yes, a maybe, or just hot to think about?"],
+[104,"Do you want to be in charge, or be told what to do?","Give me one instruction, or ask me for one."],
+[107,"Blindfold, toys, or tied wrists: which one, and who's wearing or holding it?","What's our word that stops everything?"],
+[18,"What fantasy should probably stay a fantasy, but is filthy fun to tell?","What's the best part of it?"],
+[102,"What do you think about when you touch yourself?","Am I in it? What am I doing?"],
+[106,"What makes you come the hardest?","What should I do more of on the way there?"],
+[23,"In one sentence, and no hinting, what do you want tonight?","Now ask me."]
 ]},
 {id:'guess',name:'Guess me',blurb:'Guess their answer, then find out',color:'#ff9d3d',how:'Guess what your partner would say. Then they tell you the truth. Swap.',cards:[
 [2,"A year off, or a year of double pay?","What would they do with it?"],
